@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>قارئ القرآن</title>
+<style>
+:root{--bg:#faf6ea;--fg:#1d1d1d;--card:#fff;--ac:#1f6f4a;--bd:#ddd5bd}
+body.night{--bg:#111;--fg:#e8e2cc;--card:#1b1b1b;--ac:#6fcf97;--bd:#333}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:"Amiri","Traditional Arabic",serif;font-size:20px}
+header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(--bd);display:flex;gap:6px;padding:8px;align-items:center;z-index:5}
+header b{flex:1;color:var(--ac)}
+button,input{font:inherit;font-size:16px;padding:6px 10px;border:1px solid var(--bd);background:var(--bg);color:var(--fg);border-radius:8px}
+button{cursor:pointer}button.on{background:var(--ac);color:#fff}
+main{max-width:720px;margin:auto;padding:12px}
+.item{display:flex;justify-content:space-between;padding:10px 12px;margin:6px 0;background:var(--card);border:1px solid var(--bd);border-radius:10px;cursor:pointer}
+.page{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:16px;line-height:2.3;text-align:justify;font-size:26px}
+.page img{width:100%;display:block;border-radius:6px}
+.n{color:var(--ac);font-size:.7em}
+.ay{cursor:pointer}.ay:hover,.ay.sel{background:rgba(31,111,74,.18)}
+.nav{display:flex;justify-content:space-between;align-items:center;margin:10px 0}
+#taf{position:fixed;inset:auto 0 0 0;max-height:55vh;overflow:auto;background:var(--card);border-top:2px solid var(--ac);padding:14px;font-size:19px;line-height:1.9;display:none}
+.hl{color:var(--ac)}
+</style>
+</head>
+<body>
+<header>
+  <b>قارئ القرآن</b>
+  <button id="bi" class="on">الفهرس</button>
+  <button id="bs">بحث</button>
+  <button id="bn">🌙</button>
+</header>
+<main id="m">جارٍ التحميل…</main>
+<div id="taf"></div>
+<script>
+const $=id=>document.getElementById(id);
+const ED={muyassar:"التفسير الميسر",jalalayn:"الجلالين",saadi:"السعدي",wasit:"الوسيط (طنطاوي)",ibn_kathir:"ابن كثير",baghawi:"البغوي",qurtubi:"القرطبي",tabari:"الطبري"};
+const TC={};let ed=localStorage.ed||"jalalayn";
+let S,A,pages={},cur=1;
+const ar=n=>String(n).replace(/\d/g,d=>"٠١٢٣٤٥٦٧٨٩"[d]);
+const norm=s=>s.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g,"").replace(/[إأآٱ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه");
+
+async function init(){
+  const d=await (await fetch("data/quran.json")).json();
+  S=d.s;A=d.a;
+  A.forEach(a=>(pages[a[2]]??=[]).push(a));
+  if(localStorage.night==="1")document.body.classList.add("night");
+  cur=+localStorage.page||1;
+  route();
+}
+function tab(t){["bi","bs"].forEach(x=>$(x).classList.toggle("on",x===t))}
+
+function index(){
+  tab("bi");$("taf").style.display="none";
+  $("m").innerHTML=S.map(s=>`<div class="item" onclick="go(${s[4]})"><span>${ar(s[0])}. ${s[1]}</span><span>${ar(s[2])} آية · ص ${ar(s[4])}</span></div>`).join("");
+}
+function go(p){cur=Math.max(1,Math.min(604,p));localStorage.page=cur;location.hash="#p"+cur}
+
+const txt=p=>(pages[p]||[]).map(a=>`${a[1]===1&&a[0]!==1&&a[0]!==9?`<div style="text-align:center" class="hl">﴿ ${S[a[0]-1][1]} ﴾</div>`:""}<span class="ay" onclick="tafsir(${a[0]},${a[1]},this)">${a[4]} <span class="n">﴿${ar(a[1])}﴾</span></span>`).join(" ");
+function reader(p){
+  tab("");$("taf").style.display="none";
+  const j=(pages[p]||[])[0];
+  $("m").innerHTML=`<div class="nav"><button onclick="go(${p+1})">التالي ›</button><span>صفحة ${ar(p)} · جزء ${j?ar(j[3]):""}</span><button onclick="go(${p-1})">‹ السابق</button></div><div class="page" id="pg"><img src="pages/${p}.png" alt="صفحة ${p}"></div><div class="nav"><button onclick="go(${p+1})">التالي ›</button><button id="tx">عرض النص</button><button onclick="go(${p-1})">‹ السابق</button></div>`;
+  const pg=$("pg"),showTxt=()=>{pg.innerHTML=txt(p)};
+  pg.firstChild.onerror=showTxt;$("tx").onclick=showTxt;
+  scrollTo(0,0);
+}
+async function load(k){
+  if(k in TC)return TC[k];
+  try{TC[k]=await (await fetch(`data/tafsir_${k}.json`)).json()}catch{TC[k]=null}
+  return TC[k];
+}
+async function tafsir(s,a,el){
+  document.querySelectorAll(".ay.sel").forEach(e=>e.classList.remove("sel"));
+  if(el)el.classList.add("sel");
+  window._ref=[s,a];
+  const t=$("taf");t.style.display="block";
+  const T=await load(ed);let k=a,x=T&&T[`${s}:${a}`];
+  while(T&&x==null&&k>1)x=T[`${s}:${--k}`];
+  const opts=Object.entries(ED).map(([id,n])=>`<option value="${id}"${id===ed?" selected":""}>${n}</option>`).join("");
+  t.innerHTML=`<button style="float:left" onclick="this.parentNode.style.display='none'">✕</button><select onchange="ed=this.value;localStorage.ed=ed;tafsir(...window._ref)">${opts}</select> <b class="hl">${S[s-1][1]} : ${ar(a)}</b>${k!==a?` <small>(مجمّع مع الآية ${ar(k)})</small>`:""}<p>${T?(x||"لا يوجد تفسير لهذه الآية"):"ملف هذا التفسير غير موجود في data/"}</p>`;
+}
+
+function search(){
+  tab("bs");$("taf").style.display="none";
+  $("m").innerHTML=`<input id="q" placeholder="ابحث في الآيات أو اكتب ٢:٢٥٥ أو رقم صفحة" style="width:100%"><div id="r"></div>`;
+  $("q").oninput=e=>{
+    const q=e.target.value.trim().replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d));let h="";
+    const ref=q.match(/^(\d+)\s*[:\s]\s*(\d+)$/);
+    if(ref){const a=A.find(x=>x[0]==ref[1]&&x[1]==ref[2]);if(a)h=row(a)}
+    else if(/^\d+$/.test(q)&&+q>=1&&+q<=604)h=`<div class="item" onclick="go(${q})">اذهب إلى صفحة ${ar(q)}</div>`;
+    else if(q.length>1){const n=norm(q);h=A.filter(x=>x[5].includes(n)).slice(0,50).map(row).join("")}
+    $("r").innerHTML=h||(q?"<p>لا نتائج</p>":"");
+  };
+}
+const row=a=>`<div class="item" onclick="go(${a[2]})" style="display:block"><div class="hl">${S[a[0]-1][1]} : ${ar(a[1])} · ص ${ar(a[2])}</div>${a[4]}</div>`;
+
+function route(){
+  const h=location.hash;
+  if(h.startsWith("#p"))reader(+h.slice(2)||1);else if(h==="#s")search();else index();
+}
+$("bi").onclick=()=>location.hash="#i";
+$("bs").onclick=()=>location.hash="#s";
+$("bn").onclick=()=>{document.body.classList.toggle("night");localStorage.night=document.body.classList.contains("night")?1:0};
+addEventListener("hashchange",route);
+init();
+</script>
+</body>
+</html>
